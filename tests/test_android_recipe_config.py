@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AndroidRecipeConfigTests(unittest.TestCase):
-    def test_buildozer_uses_local_cythonized_pygame_recipe(self):
+    def test_buildozer_uses_local_pygame_recipe(self):
         config = configparser.ConfigParser(interpolation=None)
         self.assertTrue(config.read(ROOT / "buildozer.spec"))
         app = config["app"]
@@ -21,8 +21,11 @@ class AndroidRecipeConfigTests(unittest.TestCase):
         recipe = (ROOT / "p4a-recipes" / "pygame" / "__init__.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("class Pygame2Recipe(CythonRecipe)", recipe)
-        self.assertIn('version = "2.1.0"', recipe)
+        self.assertIn(
+            "class Pygame2Recipe(CompiledComponentsPythonRecipe)",
+            recipe,
+        )
+        self.assertIn('"setup.py",\n                "cython",\n                "--help"', recipe)
 
     def test_android_workflow_installs_cython_three(self):
         workflow = (
