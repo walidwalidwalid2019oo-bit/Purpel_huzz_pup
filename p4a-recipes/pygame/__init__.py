@@ -1,17 +1,21 @@
-"""Local Pygame recipe that regenerates Cython sources for CPython 3.12.
+"""Local Pygame Android recipe with CPython 3.12-compatible Cython output.
 
-python-for-android's bundled recipe pins Pygame 2.1.0 but treats its generated
-C sources as prebuilt. Those sources were generated with an older Cython and
-do not compile against CPython 3.12. Using CythonRecipe makes p4a regenerate
-the checked-in .pyx sources with the Cython version installed by CI.
+The upstream python-for-android recipe treats Pygame 2.1.0's generated C
+files as prebuilt. Those files use CPython internals removed or changed in
+3.12. Pygame's own setup.py cython command knows the correct mapping from its
+nested .pyx files to the src_c C files, so run that command with the CI-host
+Cython 3 before compiling with p4a's target-configured host Python.
 """
-from os.path import join
+import glob
+import sys
 
-from pythonforandroid.recipe import CythonRecipe
+import sh
+from pythonforandroid.logger import shprint
+from pythonforandroid.recipe import CompiledComponentsPythonRecipe
 from pythonforandroid.toolchain import current_directory
 
 
-class Pygame2Recipe(CythonRecipe):
+class Pygame2Recipe(CompiledComponentsPythonRecipe):
     version = "2.1.0"
     url = "https://github.com/pygame/pygame/archive/{version}.tar.gz"
 
@@ -34,16 +38,16 @@ class Pygame2Recipe(CythonRecipe):
         super().prebuild_arch(arch)
         with current_directory(self.get_build_dir(arch.arch)):
             with open(
-                join("buildconfig", "Setup.Android.SDL2.in"),
+                "buildconfig/Setup.Android.SDL2.in",
                 encoding="utf-8",
             ) as handle:
                 setup_template = handle.read()
 
             env = self.get_recipe_env(arch)
-            env["ANDROID_ROOT"] = join(self.ctx.ndk.sysroot, "usr")
+            env["ANDROID_ROOT"] = self.ctx.ndk.sysroot + "/usr"
 
             png = self.get_recipe("png", self.ctx)
-            png_lib_dir = join(png.get_build_dir(arch.arch), ".libs")
+            png_lib_dir = png.get_build_dir(arch.arch) + "/.libs"
             png_inc_dir = png.get_build_dir(arch)
 
             jpeg = self.get_recipe("jpeg", self.ctx)
@@ -62,9 +66,12 @@ class Pygame2Recipe(CythonRecipe):
             setup_file = setup_template.format(
                 sdl_includes=(
                     " -I"
-                    + join(self.ctx.bootstrap.build_dir, "jni", "SDL", "include")
+                    + self.ctx.bootstrap.build_dir
+                    + "/jni/SDL/include"
                     + " -L"
-                    + join(self.ctx.bootstrap.build_dir, "libs", str(arch))
+                    + self.ctx.bootstrap.build_dir
+                    + "/libs/"
+                    + str(arch)
                     + " -L"
                     + png_lib_dir
                     + " -L"
@@ -73,7 +80,8 @@ class Pygame2Recipe(CythonRecipe):
                     + arch.ndk_lib_dir_versioned
                 ),
                 sdl_ttf_includes="-I"
-                + join(self.ctx.bootstrap.build_dir, "jni", "SDL2_ttf"),
+                + self.ctx.bootstrap.build_dir
+                + "/jni/SDL2_ttf",
                 sdl_image_includes=sdl2_image_includes,
                 sdl_mixer_includes=sdl_mixer_includes,
                 jpeg_includes="-I" + jpeg_inc_dir,
@@ -89,6 +97,49 @@ class Pygame2Recipe(CythonRecipe):
         env["PYGAME_CROSS_COMPILE"] = "TRUE"
         env["PYGAME_ANDROID"] = "TRUE"
         return env
+
+    def build_compiled_components(self, arch):
+        env = self.get_recipe_env(arch)
+        cython_env = env.copy()
+        if "CYTHONPATH" in cython_env:
+            cython_env["PYTHONPATH"] = cython_env["CYTHONPATH"]
+        else:
+            cython_env.pop("PYTHONPATH", None)
+        cython_env.pop("PYTHONNOUSERSITE", None)
+
+        cython_python = sh.Command(sys.executable)
+        hostpython = sh.Command(self.hostpython_location)
+        with current_directory(self.get_build_dir(arch.arch)):
+            # Pygame's setup.py cython command applies its own source-to-output
+            # mapping; the generic p4a CythonRecipe would emit C beside the
+            # nested .pyx files instead of into the configured src_c paths.
+            shprint(
+                cython_python,
+                "setup.py",
+                "cython",
+                "--help",
+                _env=cython_env,
+            )
+            shprint(
+                hostpython,
+                "setup.py",
+                self.build_cmd,
+                "-v",
+                _env=env,
+                *self.setup_extra_args,
+            )
+            build_dir = glob.glob("build/lib.*")[0]
+            shprint(
+                sh.find,
+                build_dir,
+                "-name",
+                '"*.o"',
+                "-exec",
+                env["STRIP"],
+                "{}",
+                ";",
+                _env=env,
+            )
 
 
 recipe = Pygame2Recipe()
