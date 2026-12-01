@@ -34,7 +34,7 @@ class AndroidRecipeConfigTests(unittest.TestCase):
         recipe_source = recipe_path.read_text(encoding="utf-8")
         self.assertLess(
             recipe_source.index("patch_mixer_callback(mixer_source)"),
-            recipe_source.index('"setup.py",\\n                "cython"'),
+            recipe_source.index('"setup.py",\n                "cython"'),
         )
 
         tree = ast.parse(recipe_source)
@@ -51,18 +51,18 @@ class AndroidRecipeConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source_path = Path(folder) / "mixer.pyx"
             source_path.write_text(
-                "cdef void recording_cb(void* userdata, Uint8* stream, int len) nogil:\\n"
-                "    try:\\n"
-                "        pass\\n"
-                "    except:\\n"
-                "        traceback.print_exc()\\n"
-                "        raise\\n",
+                "cdef void recording_cb(void* userdata, Uint8* stream, int len) nogil:\n"
+                "    try:\n"
+                "        pass\n"
+                "    except:\n"
+                "        traceback.print_exc()\n"
+                "        raise\n",
                 encoding="utf-8",
             )
             self.assertTrue(patch(source_path))
             patched = source_path.read_text(encoding="utf-8")
             self.assertIn(") noexcept nogil:", patched)
-            self.assertNotIn("        raise\\n", patched)
+            self.assertNotIn("        raise\n", patched)
             self.assertFalse(patch(source_path))
 
     def test_android_workflow_installs_cython_three(self):
