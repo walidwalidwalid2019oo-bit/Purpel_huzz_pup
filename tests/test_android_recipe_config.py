@@ -52,11 +52,12 @@ class AndroidRecipeConfigTests(unittest.TestCase):
             source_path = Path(folder) / "mixer.pyx"
             source_path.write_text(
                 "cdef void recording_cb(void* userdata, Uint8* stream, int len) nogil:\n"
-                "    try:\n"
-                "        pass\n"
-                "    except:\n"
-                "        traceback.print_exc()\n"
-                "        raise\n",
+                "    with gil:\n"
+                "        try:\n"
+                "            pass\n"
+                "        except:\n"
+                "            traceback.print_exc()\n"
+                "            raise\n",
                 encoding="utf-8",
             )
             self.assertTrue(patch(source_path))
