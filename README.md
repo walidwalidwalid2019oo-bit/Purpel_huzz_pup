@@ -32,7 +32,7 @@ python main.py
 ```
 
 ## Android
-The project includes a Buildozer configuration and GitHub Actions workflow for an Android debug APK. The workflow runs save-data regression tests and Python syntax checks, builds with Buildozer, and uploads an APK artifact if successful. A configured workflow is not proof that a build has succeeded; check the Actions tab for the latest run and artifact.
+The Buildozer workflow runs save-data regression tests and Python syntax checks before building a debug APK. It uses a local python-for-android Pygame recipe so Cython 3 regenerates Pygame's extension C sources for the pinned CPython 3.12 toolchain. This targets the C-API mismatch recorded in earlier failed Android builds; it is not proof of a successful build or on-device runtime. Check the Actions tab for the latest workflow and artifact.
 
 ## Prototype limitations
 This is an early playable prototype, not the finished game. The village and cave are currently discovery landmarks, not full explorable interiors. Local progress is saved in a versioned JSON file, including player position, health, currency, inventory, discoveries, owned weapons and remaining shards. This is device-local prototype storage; Android persistence across app restarts, backup/restore, cloud sync and cross-device migration still need verification. Shop, combat, creature taming, NPCs, quests, full cave levels, final pixel-art assets, music and voice acting are still under development. HILPO's responses are scripted, not connected to an AI model.

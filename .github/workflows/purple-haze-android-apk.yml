@@ -7,6 +7,7 @@ on:
       - "main.py"
       - "save_data.py"
       - "tests/**"
+      - "p4a-recipes/**"
       - "buildozer.spec"
       - "requirements.txt"
       - ".github/workflows/purple-haze-android-apk.yml"
@@ -48,11 +49,11 @@ jobs:
             sleep 20
           done
           python -m pip install --upgrade pip setuptools wheel
-          python -m pip install buildozer cython==0.29.36
+          python -m pip install buildozer cython==3.0.12
       - name: Run Python regression tests
         run: python -m unittest discover -s tests -v
       - name: Check Python syntax
-        run: python -m py_compile main.py save_data.py tests/test_save_data.py tests/test_save_flow.py
+        run: python -m py_compile main.py save_data.py p4a-recipes/pygame/__init__.py tests/test_save_data.py tests/test_save_flow.py tests/test_android_recipe_config.py
       - name: Build debug APK (Android compatibility fallback)
         shell: bash
         run: |
@@ -101,8 +102,7 @@ jobs:
                   path.write_text(source[:start] + replacement + source[finish:])
                   print("Patched Android grp compatibility:", path)
 
-          # Patch pygame's stale CPython private-header include, if pygame
-          # source has already been unpacked by the first build attempt.
+          # Patch pygame's private-header include if the first build extracted it.
           for path in root.glob("**/src_c/_sdl2/sdl2.c"):
               source = path.read_text()
               updated = source.replace('#include "longintrepr.h"',
