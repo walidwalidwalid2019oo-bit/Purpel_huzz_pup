@@ -48,6 +48,30 @@ def patch_mixer_callback(source_path):
     return source != original
 
 
+def patch_mixer_callback_type(declaration_path):
+    """Match the Cython 3 noexcept function-pointer declaration to recording_cb."""
+    path = Path(declaration_path)
+    original = path.read_text(encoding="utf-8")
+    legacy = (
+        "ctypedef void (*mixcallback)(void *udata, Uint8 *stream, int len) "
+        "nogil"
+    )
+    safe = (
+        "ctypedef void (*mixcallback)(void *udata, Uint8 *stream, int len) "
+        "noexcept nogil"
+    )
+    if legacy in original:
+        updated = original.replace(legacy, safe, 1)
+    elif safe in original:
+        updated = original
+    else:
+        raise RuntimeError("Pygame SDL2 mixer callback type declaration was not recognized.")
+
+    if updated != original:
+        path.write_text(updated, encoding="utf-8")
+    return updated != original
+
+
 class Pygame2Recipe(CompiledComponentsPythonRecipe):
     version = "2.1.0"
     url = "https://github.com/pygame/pygame/archive/{version}.tar.gz"
@@ -149,6 +173,13 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
                     "Pygame SDL2 mixer source not found; cannot apply Cython 3 callback fix."
                 )
             patch_mixer_callback(mixer_source)
+
+            mixer_declarations = Path("src_c/cython/pygame/_sdl2/mixer.pxd")
+            if not mixer_declarations.is_file():
+                raise RuntimeError(
+                    "Pygame SDL2 mixer declarations not found; cannot apply Cython 3 callback type fix."
+                )
+            patch_mixer_callback_type(mixer_declarations)
 
             # Pygame's setup.py cython command applies its own source-to-output
             # mapping; the generic p4a CythonRecipe would emit C beside the
