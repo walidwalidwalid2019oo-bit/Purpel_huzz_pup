@@ -1,4 +1,6 @@
+import ast
 import configparser
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -26,6 +28,42 @@ class AndroidRecipeConfigTests(unittest.TestCase):
             recipe,
         )
         self.assertIn('"setup.py",\n                "cython",\n                "--help"', recipe)
+
+    def test_mixer_callback_patch_is_safe_and_idempotent(self):
+        recipe_path = ROOT / "p4a-recipes" / "pygame" / "__init__.py"
+        recipe_source = recipe_path.read_text(encoding="utf-8")
+        self.assertLess(
+            recipe_source.index("patch_mixer_callback(mixer_source)"),
+            recipe_source.index('"setup.py",\\n                "cython"'),
+        )
+
+        tree = ast.parse(recipe_source)
+        patch_function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "patch_mixer_callback"
+        )
+        module = ast.Module(body=[patch_function], type_ignores=[])
+        namespace = {"Path": Path}
+        exec(compile(module, str(recipe_path), "exec"), namespace)
+        patch = namespace["patch_mixer_callback"]
+
+        with tempfile.TemporaryDirectory() as folder:
+            source_path = Path(folder) / "mixer.pyx"
+            source_path.write_text(
+                "cdef void recording_cb(void* userdata, Uint8* stream, int len) nogil:\\n"
+                "    try:\\n"
+                "        pass\\n"
+                "    except:\\n"
+                "        traceback.print_exc()\\n"
+                "        raise\\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(patch(source_path))
+            patched = source_path.read_text(encoding="utf-8")
+            self.assertIn(") noexcept nogil:", patched)
+            self.assertNotIn("        raise\\n", patched)
+            self.assertFalse(patch(source_path))
 
     def test_android_workflow_installs_cython_three(self):
         workflow = (
