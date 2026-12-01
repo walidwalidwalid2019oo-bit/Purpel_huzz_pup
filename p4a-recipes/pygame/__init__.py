@@ -32,13 +32,13 @@ def patch_mixer_callback(source_path):
         raise RuntimeError("Pygame SDL2 mixer callback signature was not recognized.")
 
     raising_handler = (
-        "        except:\\n"
-        "            traceback.print_exc()\\n"
-        "            raise\\n"
+        "        except:\n"
+        "            traceback.print_exc()\n"
+        "            raise\n"
     )
     safe_handler = (
-        "        except:\\n"
-        "            traceback.print_exc()\\n"
+        "        except:\n"
+        "            traceback.print_exc()\n"
     )
     if raising_handler in source:
         source = source.replace(raising_handler, safe_handler, 1)
