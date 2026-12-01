@@ -8,11 +8,44 @@ Cython 3 before compiling with p4a's target-configured host Python.
 """
 import glob
 import sys
+from pathlib import Path
 
 import sh
 from pythonforandroid.logger import shprint
 from pythonforandroid.recipe import CompiledComponentsPythonRecipe
 from pythonforandroid.toolchain import current_directory
+
+
+def patch_mixer_callback(source_path):
+    """Mark SDL's C callback as non-throwing for Cython 3's C function type."""
+    path = Path(source_path)
+    original = path.read_text(encoding="utf-8")
+    source = original
+    signature = "cdef void recording_cb(void* userdata, Uint8* stream, int len) nogil:"
+    safe_signature = (
+        "cdef void recording_cb(void* userdata, Uint8* stream, int len) "
+        "noexcept nogil:"
+    )
+    if signature in source:
+        source = source.replace(signature, safe_signature, 1)
+    elif safe_signature not in source:
+        raise RuntimeError("Pygame SDL2 mixer callback signature was not recognized.")
+
+    raising_handler = (
+        "        except:\\n"
+        "            traceback.print_exc()\\n"
+        "            raise\\n"
+    )
+    safe_handler = (
+        "        except:\\n"
+        "            traceback.print_exc()\\n"
+    )
+    if raising_handler in source:
+        source = source.replace(raising_handler, safe_handler, 1)
+
+    if source != original:
+        path.write_text(source, encoding="utf-8")
+    return source != original
 
 
 class Pygame2Recipe(CompiledComponentsPythonRecipe):
@@ -110,6 +143,13 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
         cython_python = sh.Command(sys.executable)
         hostpython = sh.Command(self.hostpython_location)
         with current_directory(self.get_build_dir(arch.arch)):
+            mixer_source = Path("src_c/cython/pygame/_sdl2/mixer.pyx")
+            if not mixer_source.is_file():
+                raise RuntimeError(
+                    "Pygame SDL2 mixer source not found; cannot apply Cython 3 callback fix."
+                )
+            patch_mixer_callback(mixer_source)
+
             # Pygame's setup.py cython command applies its own source-to-output
             # mapping; the generic p4a CythonRecipe would emit C beside the
             # nested .pyx files instead of into the configured src_c paths.
