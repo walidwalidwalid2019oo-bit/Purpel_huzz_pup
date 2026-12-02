@@ -2,6 +2,13 @@ name: Build PURPLE HAZE Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "main.py"
+      - "buildozer.spec"
+      - "requirements.txt"
+      - ".github/workflows/purple-haze-android-apk.yml"
   push:
     paths:
       - "main.py"
